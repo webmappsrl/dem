@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\track;
+use App\Services\TrackGeometryOrienter;
 use App\Traits\SlopeAndElevationTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,7 @@ class CalculateTrackTechDataController extends Controller
     public function getTechData(Request $request)
     {
         $feature = $request->input();
-        $geometry = DB::select("SELECT ST_Force2D(ST_LineMerge(ST_GeomFromGeoJSON('" . json_encode($feature['geometry']) . "'))) As wkt")[0]->wkt;
+        $geometry = $this->mergeLineWkt($feature['geometry']);
 
         $track = Track::create([
             'source_id' => $feature['properties']['id'],
@@ -402,9 +403,8 @@ class CalculateTrackTechDataController extends Controller
             $trackId = $trackInfo['id'];
             $trackGeometry = $trackInfo['geometry'];
 
-            // Stessa geometria di /api/v1/track (tech data): MultiLineString/LineString passata a PostGIS
-            // così ST_LineMerge fa il merge per connettività e le distanze coincidono con tech data.
-            $geometry = DB::select("SELECT ST_Force2D(ST_LineMerge(ST_GeomFromGeoJSON('" . json_encode($trackGeometry) . "'))) As wkt")[0]->wkt;
+            // Stessa unione di /api/v1/track (tech data), così le distanze coincidono con i dati tecnici.
+            $geometry = $this->mergeLineWkt($trackGeometry);
 
             $track = Track::create([
                 'source_id' => 0,
@@ -438,6 +438,32 @@ class CalculateTrackTechDataController extends Controller
             'type' => 'FeatureCollection',
             'features' => $responseFeatures
         ]);
+    }
+
+    /**
+     * Unisce le parti della geometria in una linea, nel verso dato dal loro ordine (oc:8931).
+     *
+     * Le parti vengono prima orientate secondo l'ordine ricevuto (TrackGeometryOrienter), poi
+     * unite con ST_LineMerge. Se le parti orientate non formano una linea unica (per esempio per
+     * un buco tra due parti), l'unione si rifà sulla geometria originale: per quelle geometrie il
+     * risultato resta quello di prima.
+     *
+     * @return string la geometria unita, 2D, nel formato restituito da PostGIS
+     */
+    private function mergeLineWkt(array $geometry): string
+    {
+        $sql = 'SELECT ST_Force2D(ST_LineMerge(ST_GeomFromGeoJSON(?))) AS wkt, '
+            . 'GeometryType(ST_LineMerge(ST_GeomFromGeoJSON(?))) AS type';
+
+        $orientedJson = json_encode((new TrackGeometryOrienter())->orient($geometry));
+        $oriented = DB::select($sql, [$orientedJson, $orientedJson])[0];
+        if ($oriented->type === 'LINESTRING') {
+            return $oriented->wkt;
+        }
+
+        $originalJson = json_encode($geometry);
+
+        return DB::select($sql, [$originalJson, $originalJson])[0]->wkt;
     }
 
     /**
