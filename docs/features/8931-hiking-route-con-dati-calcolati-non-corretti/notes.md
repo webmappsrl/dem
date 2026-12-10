@@ -3,19 +3,22 @@
 
 ## Modifiche ai requisiti
 
-- [R1](overview.md#r1), parti collegate ma non elencate in sequenza (deciso dal dev il 2026-12-10,
-  dopo la discussione in team sulla PR): la partenza è il capo libero della prima parte, cioè il
-  capo che non tocca nessun'altra parte, e le parti si concatenano seguendo i contatti. Se la prima
-  parte non è un capo del percorso, o in un punto si può proseguire in più modi, o alcune parti
-  non si raggiungono, la geometria resta com'è e il risultato è quello di prima. Prima di questa
-  modifica, con le parti fuori sequenza l'orientamento seguiva l'elenco e poteva dare un verso
-  sbagliato anche quando il primo e l'ultimo membro erano i capi del percorso. Le parti elencate
-  in sequenza seguono la regola precedente, invariata. Test:
+### 2026-12-10 — parti collegate ma non elencate in sequenza
+- **Requisito:** [R1](overview.md#r1)
+- **Effetto:** modificato
+- **Decide:** dev, dopo la discussione in team sulla PR
+- **Perché:** con le parti fuori sequenza l'orientamento seguiva l'elenco e poteva dare un verso
+  sbagliato anche quando il primo e l'ultimo membro erano i capi del percorso. Le parti elencate in
+  sequenza seguono la regola precedente, invariata. Test:
   `test_out_of_order_parts_start_from_the_free_end_of_the_first_part`,
   `test_out_of_order_parts_whose_first_part_is_not_an_end_are_returned_unchanged`,
   `test_out_of_order_parts_with_a_branch_are_returned_unchanged`,
   `test_out_of_order_parts_that_cannot_all_be_reached_are_returned_unchanged`,
   `test_out_of_order_parts_merge_from_the_free_end_of_the_first_part`.
+- **Scartato:** seguire sempre l'ordine ricevuto anche con le parti fuori sequenza: cambiava in
+  modo arbitrario il verso dei percorsi in cui la prima parte non è un capo.
+- **Testo nuovo:**
+  > `POST /api/v1/track`, con una MultiLineString di più parti, orienta le parti prima di unirle, qualunque sia il verso in cui ogni parte è disegnata. Se le parti sono elencate in sequenza (ognuna tocca la successiva), seguono l'ordine ricevuto: la linea restituita parte dal capo libero della prima parte e arriva al capo libero dell'ultima, e i dati tecnici sono calcolati in quel verso; se entrambi i capi della prima parte toccano la seconda (per esempio in un anello di due parti), la prima parte resta com'è disegnata e le altre si orientano di conseguenza. Se le parti sono collegate ma non elencate in sequenza, la partenza è il capo libero della prima parte e le parti si concatenano seguendo i contatti; se la prima parte non è un capo del percorso, se in un punto si può proseguire in più modi o se alcune parti non si raggiungono, la geometria resta com'è e il risultato è quello di prima.
 
 ## Divergenze dal piano
 

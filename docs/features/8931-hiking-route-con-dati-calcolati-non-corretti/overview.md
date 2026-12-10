@@ -1,5 +1,5 @@
 > Ticket: oc:8931
-> Stato: approvata il 2026-12-09
+> Stato: chiusa il 2026-12-10 · approvata il 2026-12-09
 
 # Verso della traccia nell'unione dei segmenti
 
@@ -38,10 +38,23 @@ e senza effetti sulle altre applicazioni che lo usano.
 
 ## Requisiti
 
-- <a id="r1"></a>**R1** — `POST /api/v1/track`, con una MultiLineString di più parti, orienta le parti secondo l'ordine in cui le riceve prima di unirle: la linea restituita parte dal capo libero della prima parte e arriva al capo libero dell'ultima, e i dati tecnici sono calcolati in quel verso. Vale qualunque sia il verso in cui ogni parte è disegnata. Se entrambi i capi della prima parte toccano la seconda (per esempio in un anello di due parti), la prima parte resta com'è disegnata e le altre si orientano di conseguenza.
+- <a id="r1"></a>**R1** — `POST /api/v1/track`, con una MultiLineString di più parti, orienta le parti prima di unirle, qualunque sia il verso in cui ogni parte è disegnata. Se le parti sono elencate in sequenza (ognuna tocca la successiva), seguono l'ordine ricevuto: la linea restituita parte dal capo libero della prima parte e arriva al capo libero dell'ultima, e i dati tecnici sono calcolati in quel verso; se entrambi i capi della prima parte toccano la seconda (per esempio in un anello di due parti), la prima parte resta com'è disegnata e le altre si orientano di conseguenza. Se le parti sono collegate ma non elencate in sequenza, la partenza è il capo libero della prima parte e le parti si concatenano seguendo i contatti; se la prima parte non è un capo del percorso, se in un punto si può proseguire in più modi o se alcune parti non si raggiungono, la geometria resta com'è e il risultato è quello di prima.
+  - Verifica: [TrackGeometryOrienterTest.php](../../../tests/Unit/TrackGeometryOrienterTest.php) › `test_parts_drawn_in_mixed_directions_follow_received_order`
+  - Verifica: [TrackGeometryOrienterTest.php](../../../tests/Unit/TrackGeometryOrienterTest.php) › `test_two_part_loop_keeps_first_part_as_drawn`
+  - Verifica: [TrackGeometryOrienterTest.php](../../../tests/Unit/TrackGeometryOrienterTest.php) › `test_out_of_order_parts_start_from_the_free_end_of_the_first_part`
+  - Verifica: [TrackGeometryOrienterTest.php](../../../tests/Unit/TrackGeometryOrienterTest.php) › `test_out_of_order_parts_whose_first_part_is_not_an_end_are_returned_unchanged`
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_mixed_directions_merge_from_first_to_last_part`
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_out_of_order_parts_merge_from_the_free_end_of_the_first_part`
+  - Verifica: a mano — dev, 2026-12-10: DEM in locale con quote Copernicus, relazione OSM 7670035 a 27 parti, partenza dal Rifugio Rivetti contro Valvogna su `develop`
 - <a id="r2"></a>**R2** — `POST /api/v1/track` restituisce lo stesso risultato di prima per una LineString, per una MultiLineString di una sola parte e per una MultiLineString le cui parti formano già una catena nell'ordine ricevuto (la fine di ognuna coincide esattamente con l'inizio della successiva, come in `ST_LineMerge`).
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_line_string_gives_same_wkt_as_plain_line_merge`
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_chain_in_received_order_gives_same_wkt_as_plain_line_merge`
+  - Verifica: [TrackGeometryOrienterTest.php](../../../tests/Unit/TrackGeometryOrienterTest.php) › `test_single_part_multi_line_string_is_returned_unchanged`
 - <a id="r3"></a>**R3** — `POST /api/v1/feature-collection/point-matrix`, per le geometrie che `POST /api/v1/track` accetta, misura le distanze sulla stessa linea e nello stesso verso. Per le geometrie le cui parti non si uniscono, il risultato resta quello di oggi: l'orientamento si applica solo quando le parti orientate formano una linea unica.
+  - Verifica: [CalculateTrackTechDataController.php](../../../app/Http/Controllers/V1/CalculateTrackTechDataController.php) › `mergeLineWkt`
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_parts_that_do_not_merge_into_one_line_fall_back_to_original_geometry`
 - <a id="r4"></a>**R4** — Una geometria che oggi il DEM rifiuta perché i segmenti non si collegano continua a essere rifiutata allo stesso modo.
+  - Verifica: [TrackGeometryMergeTest.php](../../../tests/Feature/TrackGeometryMergeTest.php) › `test_disconnected_parts_give_same_wkt_as_plain_line_merge`
 
 ## Rischi
 
@@ -52,11 +65,9 @@ e senza effetti sulle altre applicazioni che lo usano.
 - **Altre applicazioni che usano il DEM:** cambiano solo le tracce a più segmenti con versi non
   coerenti, cioè quelle il cui verso oggi dipende da PostGIS. Nelle applicazioni controllate non
   risultano tracce da riorientare. [R2](#r2) garantisce che il resto non cambia.
-- **Segmenti elencati in disordine:** la partenza è il capo libero della prima parte e le parti
-  si concatenano seguendo i contatti. Se la prima parte non è un capo del percorso il verso non
-  si può ricavare dall'ordine, e il risultato resta quello di oggi (vedi `notes.md`).
-- **Test delle quote:** falliscono anche sul codice sano (stub in 4326, codice in 3035, oc:8854).
-  I test nuovi verificano verso e capi della linea, non i valori di quota.
+- **Test delle quote:** 11 test esistenti falliscono anche su `develop`, quindi anche in CI su
+  questa PR; il dev ha deciso di lasciarli fuori da questo ticket. I test nuovi verificano verso e
+  capi della linea, non i valori di quota.
 - **Parti coerenti nel disegno ma elencate in ordine inverso:** dopo la modifica seguono l'ordine
   ricevuto, mentre oggi seguono il disegno. Nelle altre applicazioni controllate non ce ne sono.
 - **Percorsi ad anello:** alcuni percorsi a più parti formano un anello chiuso; quando la prima
@@ -72,4 +83,6 @@ e senza effetti sulle altre applicazioni che lo usano.
 ## Moduli toccati
 
 - `app/Http/Controllers/V1/CalculateTrackTechDataController.php`
-- `tests/Feature/` (test nuovi: stub a più segmenti con versi incoerenti, anello di due parti)
+- `app/Services/TrackGeometryOrienter.php`
+- `tests/Unit/TrackGeometryOrienterTest.php`
+- `tests/Feature/TrackGeometryMergeTest.php`

@@ -1,5 +1,5 @@
 > Ticket: oc:8931
-> Stato: approvato il 2026-12-09
+> Stato: seguito, con 2 divergenze annotate in notes.md · approvato il 2026-12-09
 
 # Verso della traccia nell'unione dei segmenti — piano
 
